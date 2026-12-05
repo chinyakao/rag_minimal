@@ -36,13 +36,24 @@ _SUFFIX = f"_{DATA_DIR.name}"
 CHUNK_TITLE = os.environ.get("CHUNK_TITLE", "0") == "1"
 if CHUNK_TITLE:
     _SUFFIX += "_title"
-INDEX_FILE = HERE / f"index{_SUFFIX}.npz"
+# 多語言模型, 中英文皆可; 可用環境變數替換
+DEFAULT_EMBED_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+EMBED_MODEL = os.environ.get("EMBED_MODEL", DEFAULT_EMBED_MODEL)
+# 查詢前綴: 有些檢索模型建議在查詢 (不是文件) 前面加一段指令.
+# 例如 bge-small-en-v1.5 的 model card 建議 "Represent this sentence for searching relevant passages: ".
+# 預設空字串 = 不加. 只影響查詢, 不影響建索引, 所以改它不用重建索引.
+EMBED_QUERY_PREFIX = os.environ.get("EMBED_QUERY_PREFIX", "")
+
+# 向量索引檔名帶模型名, 換模型不會蓋掉別的模型的索引.
+# 預設模型沿用舊檔名 (index_oem-7.0.npz), 已建好的 MiniLM 索引不用重建.
+# 例如 EMBED_MODEL=BAAI/bge-small-en-v1.5 -> index_oem-7.0_bge-small-en-v1.5.npz
+# chunks 檔只跟資料集與 CHUNK_TITLE 有關, 與模型無關, 不帶模型名.
+_MODEL_SUFFIX = "" if EMBED_MODEL == DEFAULT_EMBED_MODEL else "_" + re.sub(
+    r"[^A-Za-z0-9._-]+", "-", EMBED_MODEL.rstrip("/").split("/")[-1]
+)
+INDEX_FILE = HERE / f"index{_SUFFIX}{_MODEL_SUFFIX}.npz"
 CHUNKS_FILE = HERE / f"chunks{_SUFFIX}.json"
 
-# 多語言模型, 中英文皆可; 可用環境變數替換
-EMBED_MODEL = os.environ.get(
-    "EMBED_MODEL", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-)
 LLM_MODEL = os.environ.get("LLM_MODEL", "claude-sonnet-5-5")
 
 # embedding 後端: st = sentence-transformers (預設, PyTorch);
@@ -127,17 +138,28 @@ def build_index():
         sys.exit(f"{DATA_DIR} 內沒有 .md 或 .txt 檔")
     t0 = time.time()
     matrix = embed([r["text"] for r in records])
-    np.savez(INDEX_FILE, matrix=matrix)
+    np.savez(INDEX_FILE, matrix=matrix, model=np.array(EMBED_MODEL))
     CHUNKS_FILE.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"已索引 {len(records)} 個 chunk, 耗時 {time.time() - t0:.2f}s")
+    print(f"已索引 {len(records)} 個 chunk ({EMBED_MODEL} -> {INDEX_FILE.name}), "
+          f"耗時 {time.time() - t0:.2f}s")
 
 
 # ---------- Step 3: 檢索 ----------
+_index = None
+
+
 def load_index():
-    if not INDEX_FILE.exists():
-        sys.exit("找不到索引, 請先執行: python rag.py index")
-    matrix = np.load(INDEX_FILE)["matrix"]
-    return matrix, load_records()
+    global _index
+    if _index is None:
+        if not INDEX_FILE.exists():
+            sys.exit(f"找不到索引 {INDEX_FILE.name}, 請先用同一個 EMBED_MODEL 執行: python rag.py index")
+        data = np.load(INDEX_FILE)
+        # 舊索引沒存模型名, 略過檢查. 新索引若模型不符就停下:
+        # MiniLM 和 bge-small 都是 384 維, 混用不會報錯, 只會默默變差.
+        if "model" in data.files and str(data["model"]) != EMBED_MODEL:
+            sys.exit(f"{INDEX_FILE.name} 是用 {data['model']} 建的, 但目前 EMBED_MODEL={EMBED_MODEL}")
+        _index = data["matrix"]
+    return _index, load_records()
 
 
 def load_records():
@@ -147,7 +169,7 @@ def load_records():
 
 
 def vector_scores(query, matrix):
-    q = embed([query])[0]
+    q = embed([EMBED_QUERY_PREFIX + query])[0]
     return matrix @ q  # 已正規化, 內積即 cosine similarity
 
 
