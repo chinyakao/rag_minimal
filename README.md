@@ -43,7 +43,9 @@ CHUNK_TITLE=1 python eval.py                                  # 與沒加標題�
 - `rag.py` 啟動時會自動讀取同資料夾的 `.env` (由 python-dotenv 處理); 沒有 `.env` 時 `--no-llm` 模式仍可使用.
 - 金鑰外洩時, 到 Console 刪除並重建.
 
-第一次執行會下載 embedding 模型, 需要網路. 可用環境變數 `EMBED_MODEL`, `LLM_MODEL` 替換模型;
+第一次執行會下載 embedding 模型, 需要網路. 可用環境變數 `EMBED_MODEL`, `LLM_MODEL` 替換模型.
+換 `EMBED_MODEL` 時向量索引另存, 檔名帶模型名 (例如 `index_oem-7.0_bge-small-en-v1.5.npz`), 不會蓋掉預設模型的 `index_oem-7.0.npz`;
+建索引和查詢要用同一個 `EMBED_MODEL`, 不符時程式會停下. `EMBED_QUERY_PREFIX` 可在查詢前加指令 (只影響查詢, 不用重建索引);
 `EMBED_BACKEND=openvino` 與 `EMBED_DEVICE=CPU|GPU|NPU` 切換到 OpenVINO 後端.
 
 ## 檔案說明
