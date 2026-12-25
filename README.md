@@ -57,6 +57,8 @@ CHUNK_TITLE=1 python eval.py                                  # 與沒加標題�
 - `demo.py`: 現場 demo, 問 changelog 問題, 同一個本機小模型依序跑在 GPU 與 NPU, 即時顯示速度與功耗 (見下方「現場 demo」)
 - `bench/`: CPU / GPU / NPU 效能與功耗 benchmark (見下方「在 CPU / GPU / NPU 上跑」); `bench/bench_ov_cpu.py` 找 OpenVINO CPU 比 PyTorch 慢的原因
 - `scripts/fetch_oem_changelog.py`: 下載 kernel changelog 到 `data/oem-7.0/`
+- `scripts/eval_matrix.py`: 一次跑完 BM25, MiniLM, bge-small 各組設定並印出比較表
+- `.github/workflows/eval.yml`: 在 GitHub Actions 上跑 `eval_matrix.py` (PR 改到檢索程式時自動跑, 也可手動執行), 結果在該次執行的 Summary 頁, 不需 API key
 - `data/`: 資料集資料夾 (**不進版控**; 預設讀 `data/oem-7.0/`, 也可用環境變數 `DATA_DIR` 指定其他資料夾)
 - `docs/`: GitHub Pages 學習日誌 (英文與繁體中文), `docs/notes/` 是較詳細的學習筆記
 - `archive/`: 早期用過的資料集與題庫 (中文藝人維基條目, Kubernetes 文件), 說明見 [`archive/README.md`](archive/README.md)

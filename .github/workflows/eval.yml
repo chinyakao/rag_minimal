@@ -1,0 +1,48 @@
+# 檢索 eval: 在 GitHub 的 runner 上建索引並跑 hit@3, 結果在該次執行的 Summary 頁.
+# 只評估檢索, 不呼叫 LLM, 不需要任何 API key.
+name: Retrieval eval
+
+on:
+  workflow_dispatch:        # Actions 頁面手動執行 (merge 進 main 後才會出現按鈕)
+  pull_request:
+    paths:                  # 只有會影響檢索結果的檔案變動才跑
+      - rag.py
+      - eval.py
+      - eval_oem.py
+      - requirements.txt
+      - scripts/fetch_oem_changelog.py
+      - scripts/eval_matrix.py
+      - .github/workflows/eval.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies (CPU-only PyTorch)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: Cache embedding models
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-minilm-bge-small-v1
+      - name: Download dataset
+        run: python scripts/fetch_oem_changelog.py
+      - name: Build indexes and run eval
+        run: python scripts/eval_matrix.py
